@@ -2,19 +2,26 @@
 
 ## 演習
 
-<!-- アカウント ID・メールアドレス・トークン・パスワード・画面の URL は書かないでください。`aws sts get-caller-identity` の `Arn` にはメールアドレスが含まれるので貼りません。plan は、problem.md の STEP 3 の手順 5 のコマンド（`terraform show -no-color day7.tfplan | sed ...`）の結果から貼ります。終わらなかった STEP は、空欄のままでかまいません。 -->
+<!-- アカウント ID・メールアドレス・トークン・パスワード・画面の URL は書かないでください。`aws sts get-caller-identity` の `Arn` にはメールアドレスが含まれるので貼りません。
 
-- STEP 3 の plan の最後の行：
-- STEP 3 の plan のうち、`aws_lambda_function.chat` のブロック（`# aws_lambda_function.chat will be created` の行から、対応する `}` まで）：
+
+<!-- 発展2 まで進んだら書きます。plan やログは、必要な部分を貼り付けてかまいません（アカウント ID・メールアドレスの手順 5 のコマンド（`terraform show -no-color day7.tfplan | sed ...`）の結果から貼ります。終わらなかった STEP は、空欄のままでかまいません。 -->
+
+- STEP 3 の plan の最後の行：No changes. Your infrastructure matches the configuration.
+- STEP 3 の plan のうち、`aws_lambda_function.chat` のブロック（`# aws_lambda_function.chat will be created` の行から、対応する `}` まで）：該当ブロックは表示されませんでした。
+補足：以前にTerraformの実行を行っており、Lambda関数がすでに作成されていたため、今回の terraform plan では新規作成の変更が発生しなかったと考えられます。そのため、指定された aws_lambda_function.chat の作成ブロックは出力されませんでした。
 
 ```text
 
 ```
 
-- STEP 4 の apply の最後の行：
-- STEP 4 の `cloudfront_distribution_id`：
-- STEP 5 のログイン前の API の結果（`curl` の 1 行目）：
+- STEP 4 の apply の最後の行：website_bucket_name = ”simplechat-web-b9d10c65acbfb04224efc33a39"
+- STEP 4 の `cloudfront_distribution_id`：ED8AVCEJO7H03
+- STEP 5 のログイン前の API の結果（`curl` の 1 行目）：HTTP/2 401
 - STEP 5 の Lambda のログ（STEP 5 の手順 7 のコマンドで表示された行）：
+Using model: us.amazon.nova-lite-v1:0
+Bedrock response: {"output": {"message": {"content": [{"text": "申し訳ありませんが、AIはリアルタイムの情報にアクセスできないため、現在の時刻を正確に知ることができません。お住まいの地域の時刻を知りたい場合は、スマートフォンやコンピューターの時計を確認するか、インターネットで検索してみてください。もし、時計やインターネットにアクセスできない場合は、近くにある時計や時刻を表示している電子機器を探してみてください。また、もし近くにいる人がいたら、彼らに時刻を尋ねることもできます。"}], "role": "assistant"}}, "stopReason": "end_turn", "usage": {"inputTokens": 4, "outputTokens": 108, "totalTokens": 112, "cacheReadInputTokenCount": 0, "cacheWriteInputTokenCount": 0}}
+REPORT RequestId: de72d4b3-328a-4963-81cd-b674b995afb4      Duration: 3216.41 ms    Billed Duration: 3585 ms        Memory Size: 128 MB       Max Memory Used: 90 MB  Init Duration: 368.36 ms
 
 ```text
 
@@ -26,11 +33,45 @@
 
 <!-- 基礎・実装・発展1・発展2の順に進め、できたところまで書いて提出します。 -->
 
-- どこまで進んだか：基礎 / 実装 / 発展1 / 発展2
+- どこまで進んだか：基礎
 - やったこと：
 - 基礎の記録（動作・公開範囲・構成・月額試算。実装・発展1・発展2 は下の欄に書きます）：
+構成
+フロントエンドはS3にHTML・JavaScript・CSSを保存し、CloudFront経由で配信する構成である。チャット機能はAPI GatewayからLambdaを呼び出し、Amazon Bedrock（Nova Lite）を利用して回答を生成する。認証にはAmazon Cognitoを使用する。
+
+公開範囲
+S3バケットは直接公開せず、CloudFrontからの読み取りのみを許可している。画面はCloudFront経由でアクセスできる一方、チャットAPIのPOSTリクエストにはCognitoによる認証が必要である。また、ログインできるユーザーは事前に登録されたメールアドレスに限定されている。
+
+動作
+Terraform planで既存のAWS環境と設定を比較し、差分がないことを確認した。その後、terraform applyを実行し、0 added、0 changed、0 destroyedで正常終了した。既存のリソースがTerraformの設定と一致していることを確認した。Lambdaの実行ログでは、Amazon Nova Liteが使用され、質問に対する回答が返ることも確認した。
+
+質問と回答の動作確認
+「日本の首都はどこですか」と質問したところ、「東京です」と正しく回答した。また、東京の政治・経済・文化的な特徴や観光地についても説明が返ってきた。
+一方、「今は何時ですか」という質問では、具体的な時刻を回答できなかった。
+このことから、一般的な知識に基づく質問には回答できる一方、現在時刻のようなリアルタイム情報を取得する機能は備わっていないことが分かった。
+
+ログの確認
+CloudWatch LogsでLambda関数の実行ログを確認した。
+ログから、利用者の質問を受け取り、Amazon BedrockのNova Liteに送信し、生成された回答を受け取るまでの処理を確認できた。
+また、実行時間（Duration）、課金対象時間（Billed Duration）、メモリ使用量（Max Memory Used）、入出力トークン数も確認できた。
+今回の3回の実行では、最大メモリ使用量は90MB（割り当て128MB）だった。実行時間は約1.17〜3.22秒だった。
+さらに、過去の会話履歴も次の質問と一緒にBedrockへ送信されていることが分かった。会話履歴が増えると入力トークン数や処理コストにも影響する可能性があると考えた。
+
+月額料金の試算
+1日10回、月30日間利用すると仮定し、月300回のリクエストを想定した。
+CloudWatch Logsで確認した実測値をもとに、1回あたりの平均入力トークン数を269、平均出力トークン数を179とした。
+Amazon Bedrock（Nova Lite）の料金を入力100万トークンあたり0.06ドル、出力100万トークンあたり0.24ドルとして計算すると、月額約0.0177ドルとなった。
+また、Lambdaはメモリ128MB、平均実行時間約1.377秒として計算し、月額約0.0009ドルとなった。API Gatewayは月300回のリクエストとして、約0.0011ドルとなった。
+以上から、Bedrock・Lambda・API Gatewayの従量課金部分は、合計で月額約0.02ドルと試算した。
+
 - AI ツールを使った箇所と、自分で確かめた範囲：
+ChatGPTを利用して、Terraformの設定からシステム構成や各AWSサービスの役割を整理し、CloudWatch Logsの内容の解釈や月額料金の計算を補助してもらった。料金の試算では、実際のログに記録された入出力トークン数やLambdaの実行時間を使用した。一方で、アプリに実際に質問を送信し、回答が返ってくることを確認した。また、CloudWatch LogsでLambdaの実行状況、処理時間、メモリ使用量、トークン数を自分で確認した。料金については、AWSの公式料金情報を参考に、月300回利用する場合を仮定して試算した。
 - 気づき・疑問：
+今回のログを比較すると、会話履歴が増えるにつれて入力トークン数も増加していた。これは、新しい質問だけでなく過去の会話もAIモデルに送信されているためだと分かった。そのため、長い会話を続けると入力トークン数が増え、料金や処理時間にも影響する可能性があると気づいた。また、今回の利用条件では、Bedrock・Lambda・API Gatewayの合計は月約0.02ドルという試算になった。ただし、実際の利用量や会話履歴の長さによって料金は変化するため、継続的にログや利用料金を確認する必要があると考えた。
+
+
+
+
 
 ### 実装 の記録
 
@@ -41,6 +82,7 @@
 - 変更の前後の結果（同じ質問での違い）：
 - 戻し方と、戻した結果：
 
+
 ### 発展1 の記録
 
 <!-- 発展1 まで進んだら書きます。API キーは書きません。 -->
@@ -49,12 +91,12 @@
 - API の仕様（認証・リクエストとレスポンスの形）：
 - API キーの渡し方：
 - 観測した失敗と、その原因・修正の根拠：
-- 動作の結果（Lambda のログなど）：
-- 元に戻した結果（発展2 に進む場合。plan の最後の行と、ログの `Using model:`）：
+
+
 
 ### 発展2 の記録
 
-<!-- 発展2 まで進んだら書きます。plan やログは、必要な部分を貼り付けてかまいません（アカウント ID・メールアドレスは伏せます。plan は STEP 3 の手順 5 のコマンドの結果から貼ります）。 -->
+は伏せます。plan は STEP 3 の手順 5 のコマンドの結果から貼ります）。 -->
 
 - 2-1 判断の基準（Green を出す前に決めたもの）：
 - 2-1 Green の変更：
@@ -74,6 +116,10 @@
 <!-- 宿題まで書き終え、もう AWS を使わないと決めたときに片付けて、この欄を書いて push します。
      期限を過ぎても発展を続ける場合は「後で行う」を選んで予定の時期を書き、片付けたらこの欄を書き直して push します。 -->
 
-- 片付けの状況：済 / 後で行う（予定の時期：　　）
+- 片付けの状況：済 / 後で行う（予定の時期：12/29　　）
 - `terraform destroy` の最後の行：
 - state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：
+
+
+
+
